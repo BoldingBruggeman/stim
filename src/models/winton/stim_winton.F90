@@ -72,20 +72,30 @@
    real(rk), intent(in) :: Ta
      !! Air temperature [C]
 !-----------------------------------------------------------------------
+   call associate_state()
+   Ts = Ta
+   T1 = Ta
+   T2 = Tf
+END SUBROUTINE init_stim_winton
+
+!-----------------------------------------------------------------------
+
+   SUBROUTINE associate_state()
+     !! Point the model's names at the current state (stim_variables), which
+     !! differs between the columns of a run with several columns
+
+!-----------------------------------------------------------------------
    trn => transmissivity
    Ts => Tice_surface
-   Ts = Ta
    T1 => Tice(1)
-   T1 = Ta
    T2 => Tice(2)
-   T2 = Tf
    hs => Hsnow
    hi => Hice
    tmelt => surface_ice_energy
    bmelt => bottom_ice_energy
    h2o_to_ocn => ocean_ice_flux
    fb => ocean_ice_heat_flux
-END SUBROUTINE init_stim_winton
+   END SUBROUTINE associate_state
 
 !-----------------------------------------------------------------------
 
@@ -126,6 +136,8 @@ END SUBROUTINE init_stim_winton
    real(rk)        :: frazil
    real(rk)        :: heat_to_ocn, h2o_from_ocn, snow_to_ice
 !-----------------------------------------------------------------------
+   call associate_state()
+   evap = 0._rk ! evaporation of ice is not included in this version (was uninitialised)
    frazil = 0._rk
    tmelt = 0._rk
    bmelt = 0._rk

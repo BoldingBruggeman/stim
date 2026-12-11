@@ -61,6 +61,9 @@
    real(rk) :: alpha
    real(rk) :: qh,qe,qb,Qflux
 !-----------------------------------------------------------------------
+   ! the current state (it differs between the columns of a run with several columns)
+   Tice => Tice_surface
+   ice_energy => bottom_ice_energy
    Tf = -0.0575*S
 
    ice_energy = (Tw-Tf)*dz*Cw + ocean_ice_flux*dt

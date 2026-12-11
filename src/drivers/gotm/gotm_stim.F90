@@ -5,14 +5,18 @@
      !!
      !! author: Karsten Bolding
 
-   use stim_variables, only: rk
+   use stim_variables, only: rk, type_stim_state, default_stim_state, current_stim_state
+   use stim_variables, only: set_stim_state, clean_stim_variables
    use stim_models
    IMPLICIT NONE
 
    private
 
-   public init_ice, post_init_ice, do_ice, clean_ice
-   integer, public :: ice_cover=0
+   public init_ice, post_init_ice, do_ice, clean_ice, set_ice_state
+   public type_stim_state, default_stim_state
+
+   integer, public, pointer :: ice_cover => default_stim_state%ice_cover
+     !! 0: no ice, 1: frazil, 2: ice (of the current state)
 
    interface init_ice
       module procedure init_stim_yaml
@@ -30,8 +34,8 @@
       module procedure clean_stim
    end interface
 
-   integer, public :: ice_model
-     !! select ice model to apply
+   integer, public :: ice_model = 0
+     !! select ice model to apply (shared by all columns)
 
    ENUM, BIND(C)
       ENUMERATOR :: NO_ICE=0
@@ -59,7 +63,9 @@
      !! GOTM settings variable
 !-----------------------------------------------------------------------
    LEVEL1 'init_stim_yaml'
-   ice_model = SIMPLE
+   ! Point the names at the current state: gfortran gives the array pointer Tice
+   ! no bounds from its initialisation in the declaration
+   call set_ice_state(current_stim_state)
    branch => settings_store%get_typed_child('surface/ice')
    call branch%get(ice_model, 'model', 'model', default=SIMPLE, &
                    options=&
@@ -81,7 +87,6 @@
    call branch%get(ocean_ice_flux, 'ocean_ice_flux', &
                    'ocean->ice heat flux','W/m^2',default=0._rk, display=display_hidden)
    LEVEL2 'done.'
-allocate(Tice(2))
    END SUBROUTINE init_stim_yaml
 
 !-----------------------------------------------------------------------
@@ -108,7 +113,7 @@ allocate(Tice(2))
          LEVEL1 'Simple ice-model'
 #ifdef STIM_BASAL_MELT
       case(BASAL_MELT)
-!KB         call init_stim_basal_melt()
+         call init_stim_basal_melt(ice_cover)
 #endif
 #ifdef STIM_LEBEDEV
       case(LEBEDEV)
@@ -120,16 +125,7 @@ allocate(Tice(2))
 #endif
 #ifdef STIM_WINTON
       case(WINTON)
-#if 1
-!KB         allocate(Tice(2))
          call init_stim_winton(Ta)
-#else
-         LEVEL0 "Winton model is compiled - but execution is disabled"
-         LEVEL0 "change line 138 in gotm_stim.F90 - then recompile - "
-         LEVEL0 "then do some work to make the Winton ice model work ...."
-         LEVEL0 ".... in STIM"
-         stop 'post_init_stim(): init_stim_winton()'
-#endif
 #endif
       case default
          stop 'invalid ice model'
@@ -222,12 +218,41 @@ allocate(Tice(2))
 
 !-----------------------------------------------------------------------
 
+   SUBROUTINE set_ice_state(state)
+     !! Make `state` the current ice state (one column of a run with several
+     !! columns). `state` must be a target that outlives its use.
+
+   type (type_stim_state), target, intent(inout) :: state
+!-----------------------------------------------------------------------
+   call set_stim_state(state)
+   ice_cover => state%ice_cover
+   END SUBROUTINE set_ice_state
+
+!-----------------------------------------------------------------------
+
    SUBROUTINE clean_stim()
-     !!  De-allocates all memory allocated via init\_ice()
+     !! Back to the state before init_ice(), so that a next simulation in the
+     !! same process starts as the first did
+
 !-----------------------------------------------------------------------
    LEVEL1 'clean_ice'
-
-   LEVEL2 'de-allocation ice memory ...'
+   select case (ice_model)
+#ifdef STIM_BASAL_MELT
+      case(BASAL_MELT)
+         call clean_stim_basal_melt()
+#endif
+#ifdef STIM_LEBEDEV
+      case(LEBEDEV)
+         call clean_stim_lebedev()
+#endif
+#ifdef STIM_MYLAKE
+      case(MYLAKE)
+         call clean_stim_mylake()
+#endif
+   end select
+   call clean_stim_variables()
+   ice_cover => default_stim_state%ice_cover
+   ice_model = NO_ICE
    LEVEL2 'done.'
    END SUBROUTINE clean_stim
 !EOC
